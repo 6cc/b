@@ -1,0 +1,81 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main  # 或您的主分支名称
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ✨ 添加这一步：克隆 repositories
+      - name: Clone notes with sparse-checkout
+        run: |
+          tmpdir=$(mktemp -d)
+          trap "rm -rf $tmpdir" EXIT
+          
+          repos=(
+            "https://github.com/qqvvv/r.git|d|"
+            "https://github.com/6S9/d.git|d|d"
+            "https://github.com/6cc/r4.git|2024|2024"
+            "https://github.com/qqvvv/gitJournal.git|.|j"
+          )
+          
+          mkdir -p src/site/notes
+          
+          for repo in "${repos[@]}"; do
+            IFS='|' read -r url source target <<< "$repo"
+            reponame=$(basename "$url" .git)
+            repodir="$tmpdir/$reponame"
+            
+            git clone --depth 1 --filter=blob:none --sparse "$url" "$repodir"
+            git -C "$repodir" sparse-checkout set "$source"
+            
+            dest="src/site/notes${target:+/$target}"
+            mkdir -p "$dest"
+            cp -r "$repodir/$source"/* "$dest/"
+          done
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'  # 根据需要调整版本
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: 'dist'  # 指定输出目录
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

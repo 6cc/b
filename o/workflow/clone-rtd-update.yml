@@ -1,0 +1,195 @@
+# Sample workflow for building and deploying a Jekyll site to GitHub Pages
+name: Deploy Jekyll with GitHub Pages dependencies preinstalled
+
+on:
+  # Runs on pushes targeting the default branch
+  push:
+    branches: ["main"]
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
+# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  # Build job
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ✨ jekyll-rtd-clone
+      - name: Clone notes with sparse-checkout
+        run: |
+          tmpdir=$(mktemp -d)
+          trap "rm -rf $tmpdir" EXIT
+          
+          repos=(
+            "https://github.com/6cc/e.git|d"
+            "https://github.com/6cc/e.git|r"
+            "https://github.com/qqvvv/m.git|d"
+          )
+
+          print_liquid_block() {
+            echo "\`\`\`"
+            echo '{% include list.liquid all=true %}'
+            echo "\`\`\`"
+            echo '{% include list.liquid all=true %}'
+          }
+
+          mkdir -p ./e
+          counter=0
+          {
+            echo "---"
+            echo "sort: $((++counter))"
+            echo "---"
+            echo "# 📂 Mount Directory💾repository"
+            echo "sort: $((++counter))"
+            print_liquid_block
+          } > "./e/README.md"
+
+          # 统一配置规范化规则（DRY原则）
+          NORMALIZE_RULES=(
+            'perl -CSDL -pe "s/[ ]/-/g"'
+            'perl -CSDL -pe "s/[^\p{L}\p{N}.\-_]//g"'
+            'perl -CSDL -pe "s/^_\.//g"'
+          )
+          apply_normalization() {
+            local name="$1"
+            for rule in "${NORMALIZE_RULES[@]}"; do
+              name="$(echo "$name" | PERL_UNICODE=AS eval "$rule")"
+            done
+            echo "$name"
+          }
+
+          # 高层封装2：递归重命名
+          rename_special_chars_recursive() {
+            local dir="$1"
+            [ ! -d "$dir" ] && return 0
+            
+            find "$dir" -depth \( -type f -o -type d \) | while read -r item; do
+              if [ -e "$item" ]; then
+                local dirname=$(dirname "$item")
+                local basename=$(basename "$item")
+                local newname=$(apply_normalization "$basename")
+                
+                if [ "$basename" != "$newname" ] && [ -n "$newname" ]; then
+                  local newpath="$dirname/$newname"
+                  [ "$item" != "$newpath" ] && mv "$item" "$newpath" 2>/dev/null || true
+                fi
+              fi
+            done
+          }
+
+          # 递归函数（直接for循环，无子shell问题）
+          generate_readme_recursive() {
+            local dir="$1"
+            local level="${2:-1}"
+            
+            [ ! -d "$dir" ] && return 0
+            
+            if [ ! -f "$dir/README.md" ]; then
+              {
+                echo "# $(basename "$dir")"
+                echo "level: $level"
+                print_liquid_block
+              } > "$dir/README.md"
+            fi
+
+            for subdir in "$dir"/*; do
+              if [ -d "$subdir" ]; then
+                generate_readme_recursive "$subdir" "$((level+1))"
+              fi
+            done
+            
+            return 0
+          }
+
+          # 在主循环之前添加分组逻辑
+          declare -A repo_groups
+
+          for repo in "${repos[@]}"; do
+            IFS='|' read -r url source target <<< "$repo"
+            [ -z "$source" ] && continue
+            
+            if [ -z "${repo_groups[$url]}" ]; then
+              repo_groups[$url]="$source"
+            else
+              repo_groups[$url]="${repo_groups[$url]} $source"
+            fi
+          done
+
+          # 主处理循环
+          for url in "${!repo_groups[@]}"; do
+            reponame=$(apply_normalization "$(basename "$url" .git)")
+            repodir="$tmpdir/$reponame"
+            
+            echo "DEBUG: 克隆 $url 到 $repodir"
+            
+            # ✨ 只克隆一次
+            git clone --depth 1 --filter=blob:none --sparse "$url" "$repodir"
+            
+            # ✨ 设置所有需要的目录
+            git -C "$repodir" sparse-checkout set ${repo_groups[$url]}
+            
+            # 处理该仓库下的所有目录
+            for repo in "${repos[@]}"; do
+              IFS='|' read -r url2 source target <<< "$repo"
+              [ "$url" != "$url2" ] && continue
+              [ -z "$source" ] && continue
+              
+              target="${target:-$(basename "$source")}"
+              target="$(apply_normalization "$target")"
+              
+              if [ ! -d "$repodir/$source" ]; then
+                echo "ERROR: 路径不存在 - $repodir/$source"
+                continue
+              fi
+              
+              dest="./e/${reponame}_${target}"
+              mkdir -p "$dest"
+              
+              if cp -r "$repodir/$source"/* "$dest/" 2>/dev/null; then
+                echo "✓ 文件复制成功: $source → $target"
+              else
+                echo "⚠ 文件复制有问题，但继续执行"
+              fi
+              
+              rename_special_chars_recursive "$dest"
+              generate_readme_recursive "$dest"
+            done
+          done
+      # EOF
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Build with Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./
+          destination: ./_site
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+
+  # Deployment job
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

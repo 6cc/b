@@ -39,9 +39,10 @@ user.func2 = (x, y) => {
 // https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Global_Objects/Object
 // https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Functions/Arrow_functions
 const ages = {
-  alice: 18,
+  default: 18,
   bob: 27,
 };
+// https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Functions/Default_parameters
 
 const { a, b, c } = obj;
 // https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Operators/Destructuring
@@ -88,6 +89,20 @@ const func2 = (x, y) => {
 };
 // https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Functions/Arrow_functions
 
+import('./modules/square.js').then((module) => {
+  
+});
+// https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Guide/Modules
+
+const promise1 = new Promise((resolve, reject) => {
+  resolve("Success!");
+});
+
+promise1.then((value) => {
+  console.log(value);
+});
+// https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Global_Objects/Promise/then
+
 (() => {
   // 语句……
 })();
@@ -104,6 +119,19 @@ const func2 = (x, y) => {
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import
 // https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Statements/try...catch
 const { foo, bar, } = await import('/modules/my-module.js');
+
+const data = import('https://gcore.jsdelivr.net/gh/qqvvv/exp/md/markdown.md', {
+  with: { type: 'text' },
+}).then((value) => {
+  console.log(value);
+});
+
+const data = await import('./data.json', {
+  with: { type: 'css' },
+});
+document.adoptedStyleSheets.push(exampleStyles);
+// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/import/with
+// https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Global_Objects/Promise/then
 
 // 异步 IIFE
 (async () => {
